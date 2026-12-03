@@ -86,3 +86,14 @@ final class TimeFormatTests: XCTestCase {
         XCTAssertTrue(text.contains("local time zone"), text)
     }
 }
+
+final class InstructionsTests: XCTestCase {
+    func testInitializeTellsTheModelNotToBypassTheServerWithScripts() async throws {
+        let handler = MCPHandler(tools: [], config: ConfigStore(config: Config()), audit: AuditLog(url: nil))
+        let response = try await rpc(handler, #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#)
+        let text = response?["result"]?["instructions"]?.string ?? ""
+
+        XCTAssertTrue(text.contains("Never use osascript"), text)
+        XCTAssertTrue(text.contains("bypasses the human approval"), text)
+    }
+}
