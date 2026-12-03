@@ -234,3 +234,33 @@ struct ContactsLookupTool: Tool {
         return try JSONOut.string(.array(found.map { $0.json }))
     }
 }
+
+struct ContactNaming: Sendable {
+    var directory: ContactDirectory?
+    var config: ConfigStore?
+
+    func resolver() -> (@Sendable (String) -> String?)? {
+        guard let directory, let config,
+              config.isEnabled("contacts_lookup"),
+              CallContext.client?.tools.contains("contacts_lookup") == true,
+              directory.authorization == .granted else { return nil }
+
+        return { handle in (try? directory.displayName(forHandle: handle)) ?? nil }
+    }
+
+    func enrich(_ rows: [JSONValue], fields: [(source: String, target: String)]) -> [JSONValue] {
+        guard let resolve = resolver() else { return rows }
+
+        return rows.map { row in
+            guard var object = row.object else { return row }
+
+            for field in fields {
+                if let handle = object[field.source]?.string, let name = resolve(handle) {
+                    object[field.target] = .string(name)
+                }
+            }
+
+            return .object(object)
+        }
+    }
+}

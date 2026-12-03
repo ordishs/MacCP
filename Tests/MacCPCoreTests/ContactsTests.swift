@@ -348,3 +348,115 @@ final class ChatEnrichmentTests: XCTestCase {
         XCTAssertEqual(notAsked.allFetches + denied.allFetches, 0)
     }
 }
+
+final class RecentEnrichmentTests: XCTestCase {
+    private let withContacts = Client(name: "c", token: "t", tools: Config.defaultEnabledTools.union(["contacts_lookup"]))
+    private let withoutContacts = Client(name: "r", token: "r", tools: Config.defaultEnabledTools)
+
+    private func makeMessages() throws -> MessagesDatabase {
+        let path = try temporaryDirectory().appendingPathComponent("chat.db").path
+        var db: OpaquePointer?
+
+        XCTAssertEqual(sqlite3_open(path, &db), SQLITE_OK)
+
+        let now = MessagesDatabase.appleRaw(Date())
+        let schema = """
+        CREATE TABLE handle (ROWID INTEGER PRIMARY KEY, id TEXT);
+        CREATE TABLE chat (ROWID INTEGER PRIMARY KEY, chat_identifier TEXT, display_name TEXT, service_name TEXT);
+        CREATE TABLE message (ROWID INTEGER PRIMARY KEY, date INTEGER, is_from_me INTEGER, handle_id INTEGER, text TEXT, attributedBody BLOB, cache_has_attachments INTEGER DEFAULT 0);
+        CREATE TABLE chat_message_join (chat_id INTEGER, message_id INTEGER);
+        INSERT INTO handle VALUES (1, '+447700900001'), (2, 'bob@builders.example'), (3, '+447700900077');
+        INSERT INTO chat VALUES (1, '+447700900001', NULL, 'iMessage'), (2, 'chat123456789012', 'Family', 'iMessage');
+        INSERT INTO message VALUES (1, \(now - 5), 0, 1, 'from ana in group', NULL, 0);
+        INSERT INTO message VALUES (2, \(now - 4), 0, 2, 'from bob in group', NULL, 0);
+        INSERT INTO message VALUES (3, \(now - 3), 0, 3, 'from stranger in group', NULL, 0);
+        INSERT INTO message VALUES (4, \(now - 2), 1, 1, 'sent by me one to one', NULL, 0);
+        INSERT INTO message VALUES (5, \(now - 1), 0, 1, 'ana one to one', NULL, 0);
+        INSERT INTO chat_message_join VALUES (2, 1), (2, 2), (2, 3), (1, 4), (1, 5);
+        """
+
+        XCTAssertEqual(sqlite3_exec(db, schema, nil, nil, nil), SQLITE_OK)
+        sqlite3_close(db)
+
+        return MessagesDatabase(path: path)
+    }
+
+    private func recent(provider: FakeContacts, enabled: Bool = true, as client: Client) async throws -> [String: [String: JSONValue]] {
+        var config = Config()
+
+        if enabled {
+            config.enabledTools.insert("contacts_lookup")
+        }
+
+        let store = ConfigStore(config: config)
+        let tools = Registry.makeTools(runner: RecordingRunner(), confirmer: FixedConfirmer(.declined), config: store, messages: try makeMessages(), contacts: provider)
+        let handler = MCPHandler(tools: tools, config: store, audit: AuditLog(url: nil))
+        let json = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"messages_recent","arguments":{}}}"#
+        let reply = await handler.handle(Data(json.utf8), client: client)
+        let data = try XCTUnwrap(reply)
+        let response = try JSONDecoder().decode(JSONValue.self, from: data)
+        let text = try XCTUnwrap(response["result"]?["content"]?.array?[0]["text"]?.string)
+        let rows = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+        var byText: [String: [String: JSONValue]] = [:]
+
+        for row in rows.array ?? [] {
+            if let object = row.object, let key = object["text"]?.string {
+                byText[key] = object
+            }
+        }
+
+        return byText
+    }
+
+    func testSendersAndOneToOneChatsGetNamesWhileStrangersAndGroupsDoNot() async throws {
+        let rows = try await recent(provider: FakeContacts(), as: withContacts)
+
+        XCTAssertEqual(rows.count, 5)
+        XCTAssertEqual(rows["from ana in group"]?["fromContact"], "Ana García")
+        XCTAssertEqual(rows["from bob in group"]?["fromContact"], "Bob Builder")
+        XCTAssertNil(rows["from stranger in group"]?["fromContact"])
+        XCTAssertNil(rows["from ana in group"]?["chatContact"])
+        XCTAssertEqual(rows["ana one to one"]?["chatContact"], "Ana García")
+        XCTAssertEqual(rows["ana one to one"]?["fromContact"], "Ana García")
+    }
+
+    func testMyOwnMessagesGetNoSenderNameButTheirChatIsNamed() async throws {
+        let rows = try await recent(provider: FakeContacts(), as: withContacts)
+
+        XCTAssertEqual(rows["sent by me one to one"]?["from"], "me")
+        XCTAssertNil(rows["sent by me one to one"]?["fromContact"])
+        XCTAssertEqual(rows["sent by me one to one"]?["chatContact"], "Ana García")
+    }
+
+    func testOriginalFieldsAreUnchangedByEnrichment() async throws {
+        let plain = try await recent(provider: FakeContacts(), enabled: false, as: withContacts)
+        let enriched = try await recent(provider: FakeContacts(), as: withContacts)
+
+        for (key, row) in plain {
+            for field in ["date", "chat", "from", "text", "hasAttachment"] {
+                XCTAssertEqual(enriched[key]?[field], row[field], "\(key) \(field)")
+            }
+        }
+    }
+
+    func testNoNamesWithoutTheClientToolTheGlobalSwitchOrAccess() async throws {
+        let provider = FakeContacts()
+        let notAsked = FakeContacts(authorization: .notRequested)
+        let denied = FakeContacts(authorization: .denied)
+
+        let results = [
+            try await recent(provider: provider, as: withoutContacts),
+            try await recent(provider: provider, enabled: false, as: withContacts),
+            try await recent(provider: notAsked, as: withContacts),
+            try await recent(provider: denied, as: withContacts)
+        ]
+
+        for rows in results {
+            XCTAssertEqual(rows.count, 5)
+            XCTAssertTrue(rows.values.allSatisfy { $0["fromContact"] == nil && $0["chatContact"] == nil })
+        }
+
+        XCTAssertEqual(provider.allFetches + notAsked.allFetches + denied.allFetches, 0)
+        XCTAssertEqual(notAsked.requests + denied.requests, 0)
+    }
+}

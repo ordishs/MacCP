@@ -20,7 +20,7 @@ public enum Registry {
             MailSearchTool(database: mail),
             MailSendTool(runner: runner, confirmer: confirmer, config: config),
             MessagesListChatsTool(database: messages, contacts: directory, config: config),
-            MessagesRecentTool(database: messages),
+            MessagesRecentTool(database: messages, contacts: directory, config: config),
             ContactsLookupTool(directory: directory),
             CalendarListCalendarsTool(access: calendar),
             CalendarListEventsTool(access: calendar)
