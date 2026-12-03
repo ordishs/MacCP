@@ -28,3 +28,13 @@ codesign --force --options runtime --entitlements Resources/MacCP.entitlements -
 codesign --verify --strict --verbose=2 "$APP"
 
 echo "Built $APP signed as: $IDENTITY"
+
+if [ "${1:-}" = "--install" ]; then
+    DEST="$HOME/Applications/MacCP.app"
+
+    mkdir -p "$HOME/Applications"
+    rm -rf "$DEST"
+    cp -R "$APP" "$DEST"
+
+    echo "Installed $DEST"
+fi

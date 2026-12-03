@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import MacCPCore
 
 @MainActor
@@ -108,6 +109,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(action(permissionsTitle, #selector(checkPermissions)))
         menu.addItem(.separator())
         menu.addItem(action("Copy MCP URL", #selector(copyURL)))
+
+        let login = action("Launch at login", #selector(toggleLaunchAtLogin))
+        login.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        menu.addItem(login)
         menu.addItem(.separator())
         menu.addItem(action("Open audit log", #selector(openAudit)))
         menu.addItem(action("Open config folder", #selector(openConfig)))
@@ -127,6 +132,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func copy(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        let service = SMAppService.mainApp
+
+        do {
+            if service.status == .enabled {
+                try service.unregister()
+            } else {
+                try service.register()
+            }
+        } catch {
+            fail(error)
+
+            return
+        }
+
+        if service.status == .requiresApproval {
+            notify("macOS needs your approval", detail: "Open System Settings, then General, then Login Items, and allow MacCP.")
+        }
     }
 
     @objc private func toggleTool(_ sender: NSMenuItem) {
@@ -201,6 +226,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func fail(_ error: Error) {
         NSApp.activate(ignoringOtherApps: true)
         NSAlert(error: error).runModal()
+    }
+
+    private func notify(_ message: String, detail: String) {
+        NSApp.activate(ignoringOtherApps: true)
+
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.informativeText = detail
+        alert.runModal()
     }
 
     @objc private func toggleClientTool(_ sender: NSMenuItem) {
