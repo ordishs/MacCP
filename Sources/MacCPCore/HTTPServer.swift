@@ -177,7 +177,23 @@ public final class MCPHTTPServer: @unchecked Sendable {
             payload.append(body)
         }
 
-        connection.send(content: payload, completion: .contentProcessed { _ in connection.cancel() })
+        connection.send(content: payload, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { [weak self] _ in
+            self?.drain(connection)
+        })
+
+        queue.asyncAfter(deadline: .now() + 2) { connection.cancel() }
+    }
+
+    private func drain(_ connection: NWConnection) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] _, _, isComplete, error in
+            if isComplete || error != nil {
+                connection.cancel()
+
+                return
+            }
+
+            self?.drain(connection)
+        }
     }
 
     static func constantTimeEqual(_ lhs: String, _ rhs: String) -> Bool {
