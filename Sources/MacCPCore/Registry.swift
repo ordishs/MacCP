@@ -7,6 +7,7 @@ public enum Registry {
         config: ConfigStore,
         mail suppliedMail: MailDatabase? = nil,
         messages: MessagesDatabase = MessagesDatabase(),
+        whatsapp: WhatsAppDatabase = WhatsAppDatabase(),
         contacts suppliedContacts: ContactsProviding? = nil
     ) -> [Tool] {
         let mail = suppliedMail ?? MailDatabase(accountLabels: { config.current.accountLabels })
@@ -22,6 +23,8 @@ public enum Registry {
             MessagesListChatsTool(database: messages, contacts: directory, config: config),
             MessagesRecentTool(database: messages, contacts: directory, config: config),
             ContactsLookupTool(directory: directory),
+            WhatsAppListChatsTool(database: whatsapp),
+            WhatsAppRecentTool(database: whatsapp),
             CalendarListCalendarsTool(access: calendar),
             CalendarListEventsTool(access: calendar)
         ]

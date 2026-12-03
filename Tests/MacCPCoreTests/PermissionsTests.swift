@@ -68,10 +68,10 @@ final class PermissionsTests: XCTestCase {
     func testEverythingGrantedMeansNoProblems() {
         let items = checker(FakeSystem(), enabled: Config.defaultEnabledTools.union(["mail_send", "contacts_lookup"])).check()
 
-        XCTAssertEqual(items.count, 5)
+        XCTAssertEqual(items.count, 6)
         XCTAssertEqual(PermissionChecker.problemCount(items), 0)
         XCTAssertTrue(items.allSatisfy { $0.status == .granted })
-        XCTAssertEqual(PermissionChecker.render(items).components(separatedBy: "✓").count - 1, 5)
+        XCTAssertEqual(PermissionChecker.render(items).components(separatedBy: "✓").count - 1, 6)
     }
 
     func testDeniedFullDiskAccessIsAProblemThatNeedsSettingsNotAPrompt() {
