@@ -364,3 +364,80 @@ final class ClientHTTPTests: XCTestCase {
         XCTAssertTrue(allowedButDeclined.1.contains("declined"))
     }
 }
+
+final class AccountLabelAndDefaultSenderTests: XCTestCase {
+    func testConfiguredLabelNamesAnAccountTheSystemDatabaseLeavesBlank() throws {
+        let fixture = try MailFixture()
+        let base = fixture.database
+        let labelled = MailDatabase(indexPath: base.indexPath, root: base.root, accountsPath: base.accountsPath, accountLabels: { [fixture.accountB.lowercased(): "Gmail"] })
+
+        let accounts = Set(try labelled.mailboxes().map { $0.account })
+
+        XCTAssertTrue(accounts.contains("Gmail"))
+        XCTAssertFalse(accounts.contains("account-bbbbbbbb"))
+        XCTAssertTrue(accounts.contains("Work"))
+    }
+
+    func testConfiguredLabelWinsOverTheSystemName() throws {
+        let fixture = try MailFixture()
+        let base = fixture.database
+        let labelled = MailDatabase(indexPath: base.indexPath, root: base.root, accountsPath: base.accountsPath, accountLabels: { [fixture.accountA: "Renamed"] })
+
+        let accounts = Set(try labelled.mailboxes().map { $0.account })
+
+        XCTAssertTrue(accounts.contains("Renamed"))
+        XCTAssertFalse(accounts.contains("Work"))
+    }
+
+    private func handler(defaultAccount: String?, runner: RecordingRunner, confirmer: FixedConfirmer) -> MCPHandler {
+        var config = Config()
+        config.enabledTools.insert("mail_send")
+        config.defaultSendAccount = defaultAccount
+
+        let store = ConfigStore(config: config)
+
+        return MCPHandler(tools: Registry.makeTools(runner: runner, confirmer: confirmer, config: store), config: store, audit: AuditLog(url: nil))
+    }
+
+    private let body = #"{"to":["bob@example.com"],"subject":"Hi","body":"x"}"#
+
+    func testDefaultSendAccountIsShownInTheDialogAndUsedForSending() async throws {
+        let runner = RecordingRunner()
+        let confirmer = FixedConfirmer(.approved)
+
+        _ = try await call(handler(defaultAccount: "me@example.com", runner: runner, confirmer: confirmer), "mail_send", body)
+
+        XCTAssertTrue(confirmer.requests[0].rendered.contains("From: me@example.com"))
+
+        let sent = try JSONDecoder().decode(JSONValue.self, from: Data(runner.calls[0].args[0].utf8))
+
+        XCTAssertEqual(sent["from"], "me@example.com")
+    }
+
+    func testExplicitFromBeatsTheDefaultAndNoDefaultSaysMailsDefault() async throws {
+        let runner = RecordingRunner()
+        let confirmer = FixedConfirmer(.approved)
+        let withDefault = handler(defaultAccount: "me@example.com", runner: runner, confirmer: confirmer)
+
+        _ = try await call(withDefault, "mail_send", #"{"to":["bob@example.com"],"from":"other@example.com","subject":"Hi","body":"x"}"#)
+
+        XCTAssertTrue(confirmer.requests[0].rendered.contains("From: other@example.com"))
+
+        let plainConfirmer = FixedConfirmer(.approved)
+
+        _ = try await call(handler(defaultAccount: nil, runner: RecordingRunner(), confirmer: plainConfirmer), "mail_send", body)
+
+        XCTAssertTrue(plainConfirmer.requests[0].rendered.contains("From: Mail's default account"))
+    }
+
+    func testInvalidConfiguredDefaultIsIgnoredNotSentToMail() async throws {
+        let runner = RecordingRunner()
+        let confirmer = FixedConfirmer(.approved)
+
+        _ = try await call(handler(defaultAccount: "not an address\"; evil", runner: runner, confirmer: confirmer), "mail_send", body)
+
+        let sent = try JSONDecoder().decode(JSONValue.self, from: Data(runner.calls[0].args[0].utf8))
+
+        XCTAssertEqual(sent["from"], .null)
+    }
+}

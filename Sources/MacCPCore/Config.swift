@@ -42,19 +42,25 @@ public struct Config: Codable, Equatable, Sendable {
     public var sendRecipientAllowlist: [String]
     public var confirmTimeoutSeconds: Double
     public var maxSendPromptsPerHour: Int
+    public var defaultSendAccount: String?
+    public var accountLabels: [String: String]
 
     public init(
         port: Int = 7821,
         enabledTools: Set<String> = Config.defaultEnabledTools,
         sendRecipientAllowlist: [String] = [],
         confirmTimeoutSeconds: Double = 120,
-        maxSendPromptsPerHour: Int = 10
+        maxSendPromptsPerHour: Int = 10,
+        defaultSendAccount: String? = nil,
+        accountLabels: [String: String] = [:]
     ) {
         self.port = port
         self.enabledTools = enabledTools
         self.sendRecipientAllowlist = sendRecipientAllowlist
         self.confirmTimeoutSeconds = confirmTimeoutSeconds
         self.maxSendPromptsPerHour = maxSendPromptsPerHour
+        self.defaultSendAccount = defaultSendAccount
+        self.accountLabels = accountLabels
     }
 
     public init(from decoder: Decoder) throws {
@@ -66,6 +72,8 @@ public struct Config: Codable, Equatable, Sendable {
         sendRecipientAllowlist = try container.decodeIfPresent([String].self, forKey: .sendRecipientAllowlist) ?? defaults.sendRecipientAllowlist
         confirmTimeoutSeconds = try container.decodeIfPresent(Double.self, forKey: .confirmTimeoutSeconds) ?? defaults.confirmTimeoutSeconds
         maxSendPromptsPerHour = try container.decodeIfPresent(Int.self, forKey: .maxSendPromptsPerHour) ?? defaults.maxSendPromptsPerHour
+        defaultSendAccount = try container.decodeIfPresent(String.self, forKey: .defaultSendAccount)
+        accountLabels = try container.decodeIfPresent([String: String].self, forKey: .accountLabels) ?? defaults.accountLabels
     }
 }
 

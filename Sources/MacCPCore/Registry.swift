@@ -5,9 +5,10 @@ public enum Registry {
         runner: ScriptRunning,
         confirmer: Confirming,
         config: ConfigStore,
-        mail: MailDatabase = MailDatabase(),
+        mail suppliedMail: MailDatabase? = nil,
         messages: MessagesDatabase = MessagesDatabase()
     ) -> [Tool] {
+        let mail = suppliedMail ?? MailDatabase(accountLabels: { config.current.accountLabels })
         let calendar = CalendarAccess()
 
         return [

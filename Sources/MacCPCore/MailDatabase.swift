@@ -39,23 +39,31 @@ public struct MailDatabase: Sendable {
     public let indexPath: String
     public let root: String
     public let accountsPath: String?
+    private let accountLabels: @Sendable () -> [String: String]
 
     public init(
         indexPath: String = NSHomeDirectory() + "/Library/Mail/V10/MailData/Envelope Index",
         root: String = NSHomeDirectory() + "/Library/Mail/V10",
-        accountsPath: String? = NSHomeDirectory() + "/Library/Accounts/Accounts4.sqlite"
+        accountsPath: String? = NSHomeDirectory() + "/Library/Accounts/Accounts4.sqlite",
+        accountLabels: @escaping @Sendable () -> [String: String] = { [:] }
     ) {
         self.indexPath = indexPath
         self.root = root
         self.accountsPath = accountsPath
+        self.accountLabels = accountLabels
     }
 
     private var reader: SQLiteReader { SQLiteReader(path: indexPath, name: "Mail database") }
 
     func accountNames() -> [String: String] {
-        guard let accountsPath else { return [:] }
-
         var names: [String: String] = [:]
+
+        for (identifier, label) in accountLabels() where !label.isEmpty {
+            names[identifier.uppercased()] = label
+        }
+
+        guard let accountsPath else { return names }
+
         let accounts = SQLiteReader(path: accountsPath, name: "Accounts database")
 
         try? accounts.run("SELECT ZIDENTIFIER, ZACCOUNTDESCRIPTION, ZUSERNAME FROM ZACCOUNT WHERE ZIDENTIFIER IS NOT NULL", row: { statement in
@@ -64,7 +72,11 @@ public struct MailDatabase: Sendable {
             let description = SQLiteReader.text(statement, 1) ?? ""
             let username = SQLiteReader.text(statement, 2) ?? ""
 
-            names[identifier.uppercased()] = description.isEmpty ? username : description
+            let key = identifier.uppercased()
+
+            if names[key] == nil {
+                names[key] = description.isEmpty ? username : description
+            }
         })
 
         return names

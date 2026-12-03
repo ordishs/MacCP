@@ -135,7 +135,7 @@ struct MailSendTool: Tool {
             inputSchema: Schema.object([
                 "to": Schema.stringArray("Recipient addresses, plain form like name@example.com. 1 to 10 in total with cc."),
                 "cc": Schema.stringArray("Cc addresses."),
-                "from": Schema.string("Sending account address. Default is Mail's default account."),
+                "from": Schema.string("Sending account address. Default is the account the user configured for sending, otherwise Mail's default account."),
                 "subject": Schema.string("One line, up to 300 characters."),
                 "body": Schema.string("Plain text, up to 20000 characters.")
             ], required: ["to", "subject", "body"]),
@@ -155,8 +155,10 @@ struct MailSendTool: Tool {
     }
 
     func call(_ args: [String: JSONValue]) async throws -> String {
-        let mail = try OutgoingMail.parse(args)
+        let parsed = try OutgoingMail.parse(args)
         let settings = config.current
+        let account = parsed.from ?? settings.defaultSendAccount.flatMap { OutgoingMail.isValidAddress($0) ? $0 : nil }
+        let mail = OutgoingMail(to: parsed.to, cc: parsed.cc, from: account, subject: parsed.subject, body: parsed.body)
 
         if let rejected = mail.recipientsAllowed(by: settings.sendRecipientAllowlist) {
             throw ToolError("Recipient not on the allowlist: \(rejected)", kind: .blocked)
@@ -172,9 +174,7 @@ struct MailSendTool: Tool {
             fields.append(("Cc", mail.cc.joined(separator: ", ")))
         }
 
-        if let from = mail.from {
-            fields.append(("From", from))
-        }
+        fields.append(("From", mail.from ?? "Mail's default account"))
 
         fields.append(("Subject", mail.subject))
         fields.append(("Length", "\(mail.body.count) characters"))
