@@ -10,6 +10,8 @@ final class FakeSystem: @unchecked Sendable {
     var mail: PermissionStatus = .granted
     var mailRunning = true
     var calendarAfterRequest: PermissionStatus = .granted
+    var contacts: PermissionStatus = .granted
+    var contactsAfterRequest: PermissionStatus = .granted
     var mailAfterAsk: PermissionStatus = .granted
 
     var calls: [String] {
@@ -24,6 +26,7 @@ final class FakeSystem: @unchecked Sendable {
         PermissionProbes(
             file: { [self] path in files[path] ?? .readable },
             calendar: { [self] in calendar },
+            contacts: { [self] in contacts },
             mailAutomation: { [self] ask in
                 record("mailAutomation(ask: \(ask))")
 
@@ -41,6 +44,10 @@ final class FakeSystem: @unchecked Sendable {
             requestCalendar: { [self] in
                 record("requestCalendar")
                 calendar = calendarAfterRequest
+            },
+            requestContacts: { [self] in
+                record("requestContacts")
+                contacts = contactsAfterRequest
             }
         )
     }
@@ -59,12 +66,12 @@ final class PermissionsTests: XCTestCase {
     }
 
     func testEverythingGrantedMeansNoProblems() {
-        let items = checker(FakeSystem(), enabled: Config.defaultEnabledTools.union(["mail_send"])).check()
+        let items = checker(FakeSystem(), enabled: Config.defaultEnabledTools.union(["mail_send", "contacts_lookup"])).check()
 
-        XCTAssertEqual(items.count, 4)
+        XCTAssertEqual(items.count, 5)
         XCTAssertEqual(PermissionChecker.problemCount(items), 0)
         XCTAssertTrue(items.allSatisfy { $0.status == .granted })
-        XCTAssertEqual(PermissionChecker.render(items).components(separatedBy: "✓").count - 1, 4)
+        XCTAssertEqual(PermissionChecker.render(items).components(separatedBy: "✓").count - 1, 5)
     }
 
     func testDeniedFullDiskAccessIsAProblemThatNeedsSettingsNotAPrompt() {
@@ -258,5 +265,76 @@ final class PermissionsTests: XCTestCase {
 
         XCTAssertLessThan(Date().timeIntervalSince(started), 5)
         XCTAssertTrue([PermissionStatus.granted, .denied, .notRequested, .unavailable].contains(status))
+    }
+}
+
+final class ContactsPermissionTests: XCTestCase {
+    private func checker(_ system: FakeSystem, enabled: Set<String>) -> PermissionChecker {
+        var config = Config()
+        config.enabledTools = enabled
+
+        return PermissionChecker(config: ConfigStore(config: config), probes: system.probes, mailIndexPath: "/fake/Envelope Index", messagesPath: "/fake/chat.db")
+    }
+
+    private func contacts(_ items: [PermissionItem]) -> PermissionItem {
+        items.first { $0.kind == .contacts }!
+    }
+
+    func testContactsIsNotNeededWhileTheToolIsOff() {
+        let system = FakeSystem()
+        system.contacts = .notRequested
+
+        let item = contacts(checker(system, enabled: Config.defaultEnabledTools).check())
+
+        XCTAssertFalse(item.needed)
+        XCTAssertFalse(item.problem)
+    }
+
+    func testNotAskedYetIsAPromptableProblemWhenTheToolIsOn() {
+        let system = FakeSystem()
+        system.contacts = .notRequested
+
+        let item = contacts(checker(system, enabled: ["contacts_lookup"]).check())
+
+        XCTAssertEqual(item.neededBy, ["contacts_lookup"])
+        XCTAssertTrue(item.problem)
+        XCTAssertTrue(item.canPrompt)
+        XCTAssertFalse(item.needsSettings)
+    }
+
+    func testRequestMissingShowsThePromptOnceAndReportsTheOutcome() async {
+        let system = FakeSystem()
+        system.contacts = .notRequested
+        system.contactsAfterRequest = .granted
+
+        let after = await checker(system, enabled: ["contacts_lookup"]).requestMissing()
+
+        XCTAssertEqual(system.calls.filter { $0 == "requestContacts" }.count, 1)
+        XCTAssertEqual(contacts(after).status, .granted)
+    }
+
+    func testRefusedContactsPointsAtTheContactsSettingsPaneAndNeverPromptsAgain() async {
+        let system = FakeSystem()
+        system.contacts = .denied
+
+        let checker = checker(system, enabled: ["contacts_lookup"])
+        let after = await checker.requestMissing()
+        let item = contacts(after)
+
+        XCTAssertFalse(system.calls.contains("requestContacts"))
+        XCTAssertTrue(item.needsSettings)
+        XCTAssertEqual(checker.firstSettingsPane(after), .contacts)
+        XCTAssertEqual(SettingsPane.contacts.url.absoluteString, "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts")
+    }
+
+    func testDeclinedPromptLeavesAProblemForSettings() async {
+        let system = FakeSystem()
+        system.contacts = .notRequested
+        system.contactsAfterRequest = .denied
+
+        let after = await checker(system, enabled: ["contacts_lookup"]).requestMissing()
+
+        XCTAssertEqual(contacts(after).status, .denied)
+        XCTAssertTrue(contacts(after).needsSettings)
     }
 }

@@ -1,5 +1,6 @@
 import ApplicationServices
 import AppKit
+import Contacts
 import EventKit
 import Foundation
 
@@ -19,6 +20,7 @@ public enum FileAccess: Sendable, Equatable {
 public enum SettingsPane: String, Sendable {
     case fullDiskAccess = "Privacy_AllFiles"
     case calendars = "Privacy_Calendars"
+    case contacts = "Privacy_Contacts"
     case automation = "Privacy_Automation"
 
     public var url: URL {
@@ -31,6 +33,7 @@ public struct PermissionItem: Sendable, Equatable {
         case mailIndex
         case messagesDatabase
         case calendar
+        case contacts
         case mailAutomation
     }
 
@@ -47,7 +50,7 @@ public struct PermissionItem: Sendable, Equatable {
 
     public var canPrompt: Bool {
         switch kind {
-        case .calendar, .mailAutomation:
+        case .calendar, .contacts, .mailAutomation:
             return problem && (status == .notRequested || (kind == .mailAutomation && status == .unavailable))
         case .mailIndex, .messagesDatabase:
             return false
@@ -62,10 +65,12 @@ public struct PermissionItem: Sendable, Equatable {
 public struct PermissionProbes: Sendable {
     public var file: @Sendable (String) -> FileAccess
     public var calendar: @Sendable () -> PermissionStatus
+    public var contacts: @Sendable () -> PermissionStatus
     public var mailAutomation: @Sendable (Bool) -> PermissionStatus
     public var mailRunning: @Sendable () -> Bool
     public var launchMail: @Sendable () -> Void
     public var requestCalendar: @Sendable () async -> Void
+    public var requestContacts: @Sendable () async -> Void
 
     public static let live = PermissionProbes(
         file: { path in
@@ -82,6 +87,13 @@ public struct PermissionProbes: Sendable {
         calendar: {
             switch EKEventStore.authorizationStatus(for: .event) {
             case .fullAccess: return .granted
+            case .notDetermined: return .notRequested
+            default: return .denied
+            }
+        },
+        contacts: {
+            switch CNContactStore.authorizationStatus(for: .contacts) {
+            case .authorized: return .granted
             case .notDetermined: return .notRequested
             default: return .denied
             }
@@ -116,6 +128,9 @@ public struct PermissionProbes: Sendable {
         },
         requestCalendar: {
             _ = try? await EKEventStore().requestFullAccessToEvents()
+        },
+        requestContacts: {
+            _ = try? await CNContactStore().requestAccess(for: .contacts)
         }
     )
 }
@@ -142,6 +157,7 @@ public struct PermissionChecker: Sendable {
         (.mailIndex, ["mail_list_mailboxes", "mail_list_messages", "mail_read_message", "mail_search"]),
         (.messagesDatabase, ["messages_list_chats", "messages_recent"]),
         (.calendar, ["calendar_list_calendars", "calendar_list_events"]),
+        (.contacts, ["contacts_lookup"]),
         (.mailAutomation, ["mail_send"])
     ]
 
@@ -176,6 +192,16 @@ public struct PermissionChecker: Sendable {
         case .unavailable: calendarDetail = "Unknown."
         }
 
+        let contacts = probes.contacts()
+        let contactsDetail: String
+
+        switch contacts {
+        case .granted: contactsDetail = "Access granted."
+        case .notRequested: contactsDetail = "Not asked yet. Choose Request Access to show the macOS prompt."
+        case .denied: contactsDetail = "Refused. macOS will not ask again: enable MacCP under Contacts in System Settings."
+        case .unavailable: contactsDetail = "Unknown."
+        }
+
         let running = probes.mailRunning()
         let mail = running ? probes.mailAutomation(false) : PermissionStatus.unavailable
         let mailDetail: String
@@ -192,6 +218,7 @@ public struct PermissionChecker: Sendable {
             fileItem(kind: .mailIndex, title: "Mail messages (Full Disk Access)", path: mailIndexPath),
             fileItem(kind: .messagesDatabase, title: "Messages chats (Full Disk Access)", path: messagesPath),
             PermissionItem(kind: .calendar, title: "Calendar", status: calendar, detail: calendarDetail, neededBy: neededBy(.calendar), pane: .calendars),
+            PermissionItem(kind: .contacts, title: "Contacts", status: contacts, detail: contactsDetail, neededBy: neededBy(.contacts), pane: .contacts),
             PermissionItem(kind: .mailAutomation, title: "Control Mail (needed to send)", status: mail, detail: mailDetail, neededBy: neededBy(.mailAutomation), pane: .automation)
         ]
     }
@@ -228,6 +255,10 @@ public struct PermissionChecker: Sendable {
 
         if items.contains(where: { $0.kind == .calendar && $0.canPrompt }) {
             await probes.requestCalendar()
+        }
+
+        if items.contains(where: { $0.kind == .contacts && $0.canPrompt }) {
+            await probes.requestContacts()
         }
 
         if items.contains(where: { $0.kind == .mailAutomation && $0.canPrompt }) {

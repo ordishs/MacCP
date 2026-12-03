@@ -6,10 +6,12 @@ public enum Registry {
         confirmer: Confirming,
         config: ConfigStore,
         mail suppliedMail: MailDatabase? = nil,
-        messages: MessagesDatabase = MessagesDatabase()
+        messages: MessagesDatabase = MessagesDatabase(),
+        contacts suppliedContacts: ContactsProviding? = nil
     ) -> [Tool] {
         let mail = suppliedMail ?? MailDatabase(accountLabels: { config.current.accountLabels })
         let calendar = CalendarAccess()
+        let directory = ContactDirectory(provider: suppliedContacts ?? LiveContacts())
 
         return [
             MailListMailboxesTool(database: mail),
@@ -17,8 +19,9 @@ public enum Registry {
             MailReadMessageTool(database: mail),
             MailSearchTool(database: mail),
             MailSendTool(runner: runner, confirmer: confirmer, config: config),
-            MessagesListChatsTool(database: messages),
+            MessagesListChatsTool(database: messages, contacts: directory, config: config),
             MessagesRecentTool(database: messages),
+            ContactsLookupTool(directory: directory),
             CalendarListCalendarsTool(access: calendar),
             CalendarListEventsTool(access: calendar)
         ]

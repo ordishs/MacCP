@@ -188,7 +188,7 @@ public final class MCPHandler: @unchecked Sendable {
         let auditArgs = tool.auditArgs(args)
 
         do {
-            var text = try await tool.call(args)
+            var text = try await CallContext.$client.withValue(client) { try await tool.call(args) }
 
             if text.count > Self.maxResultCharacters {
                 text = String(text.prefix(Self.maxResultCharacters)) + "\n[truncated]"

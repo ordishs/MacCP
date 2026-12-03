@@ -24,6 +24,8 @@
     <true/>
     <key>NSAppleEventsUsageDescription</key>
     <string>MacCP reads and sends mail in Mail on behalf of the agents you connect to it. Every send needs your approval.</string>
+    <key>NSContactsUsageDescription</key>
+    <string>MacCP lets the agents you connect to it look up your contacts by name, phone number or email address. It never changes them.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
     <string>MacCP lets the agents you connect to it read your calendar events. It never changes them.</string>
 </dict>
