@@ -20,6 +20,7 @@ public enum FileAccess: Sendable, Equatable {
 public enum SettingsPane: String, Sendable {
     case fullDiskAccess = "Privacy_AllFiles"
     case calendars = "Privacy_Calendars"
+    case reminders = "Privacy_Reminders"
     case contacts = "Privacy_Contacts"
     case automation = "Privacy_Automation"
 
@@ -34,6 +35,7 @@ public struct PermissionItem: Sendable, Equatable {
         case messagesDatabase
         case whatsappDatabase
         case calendar
+        case reminders
         case contacts
         case mailAutomation
     }
@@ -51,7 +53,7 @@ public struct PermissionItem: Sendable, Equatable {
 
     public var canPrompt: Bool {
         switch kind {
-        case .calendar, .contacts, .mailAutomation:
+        case .calendar, .reminders, .contacts, .mailAutomation:
             return problem && (status == .notRequested || (kind == .mailAutomation && status == .unavailable))
         case .mailIndex, .messagesDatabase, .whatsappDatabase:
             return false
@@ -66,11 +68,13 @@ public struct PermissionItem: Sendable, Equatable {
 public struct PermissionProbes: Sendable {
     public var file: @Sendable (String) -> FileAccess
     public var calendar: @Sendable () -> PermissionStatus
+    public var reminders: @Sendable () -> PermissionStatus
     public var contacts: @Sendable () -> PermissionStatus
     public var mailAutomation: @Sendable (Bool) -> PermissionStatus
     public var mailRunning: @Sendable () -> Bool
     public var launchMail: @Sendable () -> Void
     public var requestCalendar: @Sendable () async -> Void
+    public var requestReminders: @Sendable () async -> Void
     public var requestContacts: @Sendable () async -> Void
 
     public static let live = PermissionProbes(
@@ -87,6 +91,13 @@ public struct PermissionProbes: Sendable {
         },
         calendar: {
             switch EKEventStore.authorizationStatus(for: .event) {
+            case .fullAccess: return .granted
+            case .notDetermined: return .notRequested
+            default: return .denied
+            }
+        },
+        reminders: {
+            switch EKEventStore.authorizationStatus(for: .reminder) {
             case .fullAccess: return .granted
             case .notDetermined: return .notRequested
             default: return .denied
@@ -130,6 +141,9 @@ public struct PermissionProbes: Sendable {
         requestCalendar: {
             _ = try? await EKEventStore().requestFullAccessToEvents()
         },
+        requestReminders: {
+            _ = try? await EKEventStore().requestFullAccessToReminders()
+        },
         requestContacts: {
             _ = try? await CNContactStore().requestAccess(for: .contacts)
         }
@@ -162,6 +176,7 @@ public struct PermissionChecker: Sendable {
         (.messagesDatabase, ["messages_list_chats", "messages_recent"]),
         (.whatsappDatabase, ["whatsapp_list_chats", "whatsapp_recent"]),
         (.calendar, ["calendar_list_calendars", "calendar_list_events"]),
+        (.reminders, ["reminders_list"]),
         (.contacts, ["contacts_lookup"]),
         (.mailAutomation, ["mail_send"])
     ]
@@ -197,6 +212,16 @@ public struct PermissionChecker: Sendable {
         case .unavailable: calendarDetail = "Unknown."
         }
 
+        let reminders = probes.reminders()
+        let remindersDetail: String
+
+        switch reminders {
+        case .granted: remindersDetail = "Full access granted."
+        case .notRequested: remindersDetail = "Not asked yet. Choose Request Access to show the macOS prompt."
+        case .denied: remindersDetail = "Refused or limited. macOS will not ask again: enable MacCP under Reminders in System Settings."
+        case .unavailable: remindersDetail = "Unknown."
+        }
+
         let contacts = probes.contacts()
         let contactsDetail: String
 
@@ -224,6 +249,7 @@ public struct PermissionChecker: Sendable {
             fileItem(kind: .messagesDatabase, title: "Messages chats (Full Disk Access)", path: messagesPath),
             fileItem(kind: .whatsappDatabase, title: "WhatsApp chats (Full Disk Access)", path: whatsappPath),
             PermissionItem(kind: .calendar, title: "Calendar", status: calendar, detail: calendarDetail, neededBy: neededBy(.calendar), pane: .calendars),
+            PermissionItem(kind: .reminders, title: "Reminders", status: reminders, detail: remindersDetail, neededBy: neededBy(.reminders), pane: .reminders),
             PermissionItem(kind: .contacts, title: "Contacts", status: contacts, detail: contactsDetail, neededBy: neededBy(.contacts), pane: .contacts),
             PermissionItem(kind: .mailAutomation, title: "Control Mail (needed to send)", status: mail, detail: mailDetail, neededBy: neededBy(.mailAutomation), pane: .automation)
         ]
@@ -261,6 +287,10 @@ public struct PermissionChecker: Sendable {
 
         if items.contains(where: { $0.kind == .calendar && $0.canPrompt }) {
             await probes.requestCalendar()
+        }
+
+        if items.contains(where: { $0.kind == .reminders && $0.canPrompt }) {
+            await probes.requestReminders()
         }
 
         if items.contains(where: { $0.kind == .contacts && $0.canPrompt }) {

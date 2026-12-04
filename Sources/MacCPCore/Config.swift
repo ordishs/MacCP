@@ -34,7 +34,8 @@ public struct Config: Codable, Equatable, Sendable {
         "messages_list_chats",
         "messages_recent",
         "calendar_list_calendars",
-        "calendar_list_events"
+        "calendar_list_events",
+        "reminders_list"
     ]
 
     public var port: Int

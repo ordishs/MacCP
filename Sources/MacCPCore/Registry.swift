@@ -8,7 +8,8 @@ public enum Registry {
         mail suppliedMail: MailDatabase? = nil,
         messages: MessagesDatabase = MessagesDatabase(),
         whatsapp: WhatsAppDatabase = WhatsAppDatabase(),
-        contacts suppliedContacts: ContactsProviding? = nil
+        contacts suppliedContacts: ContactsProviding? = nil,
+        reminders suppliedReminders: ReminderSource? = nil
     ) -> [Tool] {
         let mail = suppliedMail ?? MailDatabase(accountLabels: { config.current.accountLabels })
         let calendar = CalendarAccess()
@@ -26,7 +27,8 @@ public enum Registry {
             WhatsAppListChatsTool(database: whatsapp),
             WhatsAppRecentTool(database: whatsapp),
             CalendarListCalendarsTool(access: calendar),
-            CalendarListEventsTool(access: calendar)
+            CalendarListEventsTool(access: calendar),
+            RemindersListTool(source: suppliedReminders ?? EventKitReminders())
         ]
     }
 }

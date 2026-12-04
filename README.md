@@ -1,6 +1,6 @@
 # MacCP
 
-A macOS menu-bar app that gives AI clients controlled access to Mail, Messages, Calendar, Contacts and WhatsApp over the Model Context Protocol (MCP).
+A macOS menu-bar app that gives AI clients controlled access to Mail, Messages, Calendar, Reminders, Contacts and WhatsApp over the Model Context Protocol (MCP).
 
 You write and run it yourself, so you decide what each client can see and do. Reads are fast and local. Sending mail always waits for your approval in a dialog.
 
@@ -24,6 +24,7 @@ You write and run it yourself, so you decide what each client can see and do. Re
 | `messages_recent` | Read recent messages | yes |
 | `calendar_list_calendars` | List calendars | yes |
 | `calendar_list_events` | List events in a time window | yes |
+| `reminders_list` | List reminders, soonest due first, with overdue ones; filter by due date and list | yes |
 | `contacts_lookup` | Find contacts by name, or by phone number or email | no |
 | `whatsapp_list_chats` | List recent WhatsApp chats and groups | no |
 | `whatsapp_recent` | Read recent WhatsApp messages (media shown by type only) | no |
@@ -72,6 +73,7 @@ Choose "Check permissions…" in the menu. It shows what each enabled tool needs
 | --- | --- | --- |
 | Full Disk Access | Mail, Messages and WhatsApp reads | Add MacCP in System Settings, then restart it |
 | Calendars | Calendar tools | macOS prompt |
+| Reminders | `reminders_list` | macOS prompt |
 | Contacts | `contacts_lookup` and contact names | macOS prompt |
 | Automation (Mail) | `mail_send` | macOS prompt |
 

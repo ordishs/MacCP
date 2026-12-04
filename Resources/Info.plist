@@ -28,5 +28,7 @@
     <string>MacCP lets the agents you connect to it look up your contacts by name, phone number or email address. It never changes them.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
     <string>MacCP lets the agents you connect to it read your calendar events. It never changes them.</string>
+    <key>NSRemindersFullAccessUsageDescription</key>
+    <string>MacCP lets the agents you connect to it read your reminders. It never changes them.</string>
 </dict>
 </plist>
