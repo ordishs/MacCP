@@ -34,6 +34,7 @@ public struct PermissionItem: Sendable, Equatable {
         case mailIndex
         case messagesDatabase
         case whatsappDatabase
+        case notesDatabase
         case calendar
         case reminders
         case contacts
@@ -55,7 +56,7 @@ public struct PermissionItem: Sendable, Equatable {
         switch kind {
         case .calendar, .reminders, .contacts, .mailAutomation:
             return problem && (status == .notRequested || (kind == .mailAutomation && status == .unavailable))
-        case .mailIndex, .messagesDatabase, .whatsappDatabase:
+        case .mailIndex, .messagesDatabase, .whatsappDatabase, .notesDatabase:
             return false
         }
     }
@@ -155,6 +156,7 @@ public struct PermissionChecker: Sendable {
     public let mailIndexPath: String
     public let messagesPath: String
     public let whatsappPath: String
+    public let notesPath: String
     public let config: ConfigStore
 
     public init(
@@ -162,19 +164,22 @@ public struct PermissionChecker: Sendable {
         probes: PermissionProbes = .live,
         mailIndexPath: String = NSHomeDirectory() + "/Library/Mail/V10/MailData/Envelope Index",
         messagesPath: String = NSHomeDirectory() + "/Library/Messages/chat.db",
-        whatsappPath: String = WhatsAppDatabase().path
+        whatsappPath: String = WhatsAppDatabase().path,
+        notesPath: String = NotesDatabase().path
     ) {
         self.config = config
         self.probes = probes
         self.mailIndexPath = mailIndexPath
         self.messagesPath = messagesPath
         self.whatsappPath = whatsappPath
+        self.notesPath = notesPath
     }
 
     static let toolGroups: [(PermissionItem.Kind, [String])] = [
         (.mailIndex, ["mail_list_mailboxes", "mail_list_messages", "mail_read_message", "mail_search"]),
         (.messagesDatabase, ["messages_list_chats", "messages_recent"]),
         (.whatsappDatabase, ["whatsapp_list_chats", "whatsapp_recent"]),
+        (.notesDatabase, ["notes_list_folders", "notes_search", "notes_read"]),
         (.calendar, ["calendar_list_calendars", "calendar_list_events"]),
         (.reminders, ["reminders_list"]),
         (.contacts, ["contacts_lookup"]),
@@ -248,6 +253,7 @@ public struct PermissionChecker: Sendable {
             fileItem(kind: .mailIndex, title: "Mail messages (Full Disk Access)", path: mailIndexPath),
             fileItem(kind: .messagesDatabase, title: "Messages chats (Full Disk Access)", path: messagesPath),
             fileItem(kind: .whatsappDatabase, title: "WhatsApp chats (Full Disk Access)", path: whatsappPath),
+            fileItem(kind: .notesDatabase, title: "Notes (Full Disk Access)", path: notesPath),
             PermissionItem(kind: .calendar, title: "Calendar", status: calendar, detail: calendarDetail, neededBy: neededBy(.calendar), pane: .calendars),
             PermissionItem(kind: .reminders, title: "Reminders", status: reminders, detail: remindersDetail, neededBy: neededBy(.reminders), pane: .reminders),
             PermissionItem(kind: .contacts, title: "Contacts", status: contacts, detail: contactsDetail, neededBy: neededBy(.contacts), pane: .contacts),

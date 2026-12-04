@@ -1,6 +1,6 @@
 # MacCP
 
-A macOS menu-bar app that gives AI clients controlled access to Mail, Messages, Calendar, Reminders, Contacts and WhatsApp over the Model Context Protocol (MCP).
+A macOS menu-bar app that gives AI clients controlled access to Mail, Messages, Calendar, Reminders, Notes, Contacts and WhatsApp over the Model Context Protocol (MCP).
 
 You write and run it yourself, so you decide what each client can see and do. Reads are fast and local. Sending mail always waits for your approval in a dialog.
 
@@ -9,7 +9,7 @@ You write and run it yourself, so you decide what each client can see and do. Re
 - MacCP runs as a menu-bar app and serves MCP over HTTP on `127.0.0.1` only (default port `7821`, path `/mcp`).
 - Every client has its own bearer token and its own tool list.
 - Mail is read from Mail's own SQLite index and `.emlx` files, not through AppleScript, so reads are fast.
-- Messages and WhatsApp are read from their local SQLite databases. Calendar uses EventKit and Contacts uses `CNContactStore`.
+- Messages, WhatsApp and Notes are read from their local SQLite databases. Password-protected notes and Recently Deleted are never read. Calendar uses EventKit and Contacts uses `CNContactStore`.
 - The only write is `mail_send`, which uses Mail through JXA after you approve a dialog.
 
 ## Tools
@@ -25,6 +25,9 @@ You write and run it yourself, so you decide what each client can see and do. Re
 | `calendar_list_calendars` | List calendars | yes |
 | `calendar_list_events` | List events in a time window | yes |
 | `reminders_list` | List reminders, soonest due first, with overdue ones; filter by due date and list | yes |
+| `notes_list_folders` | List Notes folders with their readable note counts | no |
+| `notes_search` | Search Notes by words in the title or text, or list the newest notes | no |
+| `notes_read` | Read one note as plain text | no |
 | `contacts_lookup` | Find contacts by name, or by phone number or email | no |
 | `whatsapp_list_chats` | List recent WhatsApp chats and groups | no |
 | `whatsapp_recent` | Read recent WhatsApp messages (media shown by type only) | no |
@@ -71,7 +74,7 @@ Choose "Check permissions…" in the menu. It shows what each enabled tool needs
 
 | Permission | Needed for | How it is granted |
 | --- | --- | --- |
-| Full Disk Access | Mail, Messages and WhatsApp reads | Add MacCP in System Settings, then restart it |
+| Full Disk Access | Mail, Messages, WhatsApp and Notes reads | Add MacCP in System Settings, then restart it |
 | Calendars | Calendar tools | macOS prompt |
 | Reminders | `reminders_list` | macOS prompt |
 | Contacts | `contacts_lookup` and contact names | macOS prompt |
